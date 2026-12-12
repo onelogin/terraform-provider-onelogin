@@ -216,7 +216,11 @@ The following arguments are supported:
 * `configuration` - (Optional) Settings on the app's Configuration tab, as a map of strings.
   Any setting the connector has can be given by its name, for example `audience`. A name
   the connector does not have fails the apply with a `400`. Settings left out are left
-  alone.
+  alone, and changes to them in OneLogin are not reported as drift.
+
+  `terraform import` records every setting the app has. If your configuration names fewer,
+  the first plan after the import proposes removing the others. Applying it does not
+  change them in OneLogin; it stops tracking them, and later plans are clean.
 
   * `signature_algorithm` - (Optional) Hashing algorithm to use for signing. Must be one of the following: `SHA-1` `SHA-256` `SHA-348` `SHA-512`. Left out, a new app gets OneLogin's default and an existing app keeps its current value.
 
