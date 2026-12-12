@@ -16,8 +16,8 @@ type CustomConfigurationOpenId struct {
 	PostLogoutRedirectURI         *string `json:"post_logout_redirect_uri,omitempty"`
 	IncludeAmrClaims              *bool   `json:"include_amr_claims,omitempty"`
 	LoginURL                      string  `json:"login_url,omitempty"`
-	OidcApplicationType           int     `json:"oidc_application_type,omitempty"`
-	TokenEndpointAuthMethod       int     `json:"token_endpoint_auth_method,omitempty"`
+	OidcApplicationType           *int    `json:"oidc_application_type,omitempty"`
+	TokenEndpointAuthMethod       *int    `json:"token_endpoint_auth_method,omitempty"`
 	AccessTokenExpirationMinutes  *int    `json:"access_token_expiration_minutes,omitempty"`
 	RefreshTokenExpirationMinutes *int    `json:"refresh_token_expiration_minutes,omitempty"`
 }
@@ -56,17 +56,23 @@ func intPtr(val int) *int {
 	return &val
 }
 
-// handleTimeoutField processes a timeout field value and returns a pointer if the value is valid
-func handleTimeoutField(s map[string]interface{}, fieldName string) (*int, error) {
+// optionalInt returns a pointer to the configuration's value for fieldName, or
+// nil when the configuration leaves it out or sets it to "".
+//
+// The pointer is what lets 0 be sent. These fields used to be plain ints with
+// omitempty, so oidc_application_type or token_endpoint_auth_method set to 0
+// (Web, and client secret basic) was dropped from the request: an app could
+// never be switched back to 0, and every plan proposed it again. nil is still
+// omitted, so a field the configuration does not mention is left alone.
+func optionalInt(s map[string]interface{}, fieldName string) (*int, error) {
 	if val, exists := s[fieldName]; exists {
 		if strVal, ok := val.(string); ok && strVal != "" {
-			if timeoutVal, err := getInt(val); err != nil {
+			n, err := getInt(val)
+			if err != nil {
 				return nil, err
-			} else {
-				return intPtr(timeoutVal), nil
 			}
+			return intPtr(n), nil
 		}
-		// If empty string or not provided, return nil (will be omitted from JSON)
 	}
 	return nil, nil
 }
@@ -135,21 +141,19 @@ func InflateOIDC(s map[string]interface{}) (CustomConfigurationOpenId, error) {
 		customOidc.IncludeAmrClaims = &parsed
 	}
 
-	// Handle timeout fields specially - only set them if explicitly provided and non-empty
-	// This prevents overriding existing API values with 0 when fields are not specified
-	if customOidc.RefreshTokenExpirationMinutes, err = handleTimeoutField(s, "refresh_token_expiration_minutes"); err != nil {
+	// Only set when the configuration sets them, so a field it leaves out does
+	// not overwrite the app's value, and 0 is sent when it is set; see
+	// optionalInt.
+	if customOidc.RefreshTokenExpirationMinutes, err = optionalInt(s, "refresh_token_expiration_minutes"); err != nil {
 		return customOidc, err
 	}
-
-	if customOidc.AccessTokenExpirationMinutes, err = handleTimeoutField(s, "access_token_expiration_minutes"); err != nil {
+	if customOidc.AccessTokenExpirationMinutes, err = optionalInt(s, "access_token_expiration_minutes"); err != nil {
 		return customOidc, err
 	}
-
-	// Convert string to int for these required fields
-	if customOidc.OidcApplicationType, err = getInt(s["oidc_application_type"]); err != nil {
+	if customOidc.OidcApplicationType, err = optionalInt(s, "oidc_application_type"); err != nil {
 		return customOidc, err
 	}
-	if customOidc.TokenEndpointAuthMethod, err = getInt(s["token_endpoint_auth_method"]); err != nil {
+	if customOidc.TokenEndpointAuthMethod, err = optionalInt(s, "token_endpoint_auth_method"); err != nil {
 		return customOidc, err
 	}
 
@@ -340,14 +344,17 @@ func Flatten(config map[string]interface{}) map[string]interface{} {
 			tfOut["login_url"] = val
 		}
 
-		// Handle numeric fields, converting to string
-		if val, ok := config["refresh_token_expiration_minutes"].(float64); ok && val != 0 {
+		// A timeout of 0 is kept: OneLogin stores and returns the 0 a
+		// configuration sets, and dropping it left the key in the
+		// configuration and out of state, so the plan never settled. An app
+		// without one returns null, which fails the assertion.
+		if val, ok := config["refresh_token_expiration_minutes"].(float64); ok {
 			tfOut["refresh_token_expiration_minutes"] = strconv.FormatInt(int64(val), 10)
 		}
 
 		// Zero is a real value for both of these -- application type 0 is Web,
-		// auth method 0 is basic -- and the API omits them at zero rather than
-		// returning it. Defaulting to "0" is what an OIDC app without them
+		// auth method 0 is basic -- and the API returns null for an app that
+		// never had them set. Defaulting to "0" is what an OIDC app without them
 		// actually is, and skipping them kept the commonest configuration out
 		// of state entirely, so the plan never settled.
 		tfOut["oidc_application_type"] = "0"
@@ -360,7 +367,7 @@ func Flatten(config map[string]interface{}) map[string]interface{} {
 			tfOut["token_endpoint_auth_method"] = strconv.FormatInt(int64(val), 10)
 		}
 
-		if val, ok := config["access_token_expiration_minutes"].(float64); ok && val != 0 {
+		if val, ok := config["access_token_expiration_minutes"].(float64); ok {
 			tfOut["access_token_expiration_minutes"] = strconv.FormatInt(int64(val), 10)
 		}
 	} else if _, ok := config["signature_algorithm"]; ok {

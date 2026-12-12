@@ -29,8 +29,8 @@ func TestInflateConfiguration(t *testing.T) {
 				RedirectURI:                   "test",
 				RefreshTokenExpirationMinutes: intPtr(2),
 				LoginURL:                      "test",
-				OidcApplicationType:           2,
-				TokenEndpointAuthMethod:       2,
+				OidcApplicationType:           intPtr(2),
+				TokenEndpointAuthMethod:       intPtr(2),
 				AccessTokenExpirationMinutes:  intPtr(2),
 			},
 		},
@@ -44,8 +44,8 @@ func TestInflateConfiguration(t *testing.T) {
 			ExpectedOutput: CustomConfigurationOpenId{
 				RedirectURI:             "https://example.com/callback",
 				PostLogoutRedirectURI:   strPtr("https://example.com/logout\nhttps://example.com/bye"),
-				OidcApplicationType:     0,
-				TokenEndpointAuthMethod: 1,
+				OidcApplicationType:     intPtr(0),
+				TokenEndpointAuthMethod: intPtr(1),
 			},
 		},
 		"handles OIDC app config with only redirect_uri (no timeout fields)": {
@@ -56,8 +56,8 @@ func TestInflateConfiguration(t *testing.T) {
 			},
 			ExpectedOutput: CustomConfigurationOpenId{
 				RedirectURI:             "https://example.com/callback",
-				OidcApplicationType:     0,
-				TokenEndpointAuthMethod: 1,
+				OidcApplicationType:     intPtr(0),
+				TokenEndpointAuthMethod: intPtr(1),
 				// timeout fields should be nil (not set)
 				RefreshTokenExpirationMinutes: nil,
 				AccessTokenExpirationMinutes:  nil,
@@ -73,8 +73,8 @@ func TestInflateConfiguration(t *testing.T) {
 			},
 			ExpectedOutput: CustomConfigurationOpenId{
 				RedirectURI:             "https://example.com/callback",
-				OidcApplicationType:     0,
-				TokenEndpointAuthMethod: 1,
+				OidcApplicationType:     intPtr(0),
+				TokenEndpointAuthMethod: intPtr(1),
 				// timeout fields should be nil when empty strings
 				RefreshTokenExpirationMinutes: nil,
 				AccessTokenExpirationMinutes:  nil,
