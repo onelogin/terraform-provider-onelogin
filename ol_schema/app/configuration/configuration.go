@@ -198,6 +198,7 @@ func InflateSAML(s map[string]interface{}) (map[string]interface{}, error) {
 // value is not recorded and drift in it is not drift in anything the
 // configuration declares. An empty prior state is an import, where there is no
 // configuration to respect yet and the whole object is written.
+// onelogin_saml_apps imports differently; see RetainManagedSAML.
 func RetainManaged(prior interface{}, flattened map[string]interface{}) map[string]interface{} {
 	managed, ok := prior.(map[string]interface{})
 	if !ok || len(managed) == 0 {
@@ -344,39 +345,88 @@ func Flatten(config map[string]interface{}) map[string]interface{} {
 			tfOut["access_token_expiration_minutes"] = strconv.FormatInt(int64(val), 10)
 		}
 	} else if _, ok := config["signature_algorithm"]; ok {
-		// Handle SAML fields - pass through all fields from the API response
-		// The OneLogin API supports many more SAML fields than just the basic ones
-		for key, value := range config {
-			if value != nil {
-				switch key {
-				case "certificate_id":
-					// Handle certificate_id which comes back as float64 from JSON
-					if val, ok := value.(float64); ok && val != 0 {
-						tfOut[key] = strconv.FormatInt(int64(val), 10)
+		return flattenSAMLValues(config)
+	}
+
+	// Ensure we always return a non-nil map
+	return tfOut
+}
+
+// flattenSAMLValues renders every value of a SAML app's configuration as the
+// string the configuration map holds. The OneLogin API supports many more SAML
+// fields than the SDK struct defines, so it passes through whatever it is given.
+func flattenSAMLValues(config map[string]interface{}) map[string]interface{} {
+	tfOut := map[string]interface{}{}
+
+	for key, value := range config {
+		if value != nil {
+			switch key {
+			case "certificate_id":
+				// Handle certificate_id which comes back as float64 from JSON
+				if val, ok := value.(float64); ok && val != 0 {
+					tfOut[key] = strconv.FormatInt(int64(val), 10)
+				}
+			default:
+				// Pass through all other fields, converting to string if needed for Terraform
+				if strVal, ok := value.(string); ok && strVal != "" {
+					tfOut[key] = strVal
+				} else if numVal, ok := value.(float64); ok {
+					// Always include numeric values, including zero, as they may be valid SAML configuration
+					tfOut[key] = strconv.FormatInt(int64(numVal), 10)
+				} else if boolVal, ok := value.(bool); ok {
+					// Always include boolean values, consistent with numeric handling
+					if boolVal {
+						tfOut[key] = "1"
+					} else {
+						tfOut[key] = "0"
 					}
-				default:
-					// Pass through all other fields, converting to string if needed for Terraform
-					if strVal, ok := value.(string); ok && strVal != "" {
-						tfOut[key] = strVal
-					} else if numVal, ok := value.(float64); ok {
-						// Always include numeric values, including zero, as they may be valid SAML configuration
-						tfOut[key] = strconv.FormatInt(int64(numVal), 10)
-					} else if boolVal, ok := value.(bool); ok {
-						// Always include boolean values, consistent with numeric handling
-						if boolVal {
-							tfOut[key] = "1"
-						} else {
-							tfOut[key] = "0"
-						}
-					} else if value != nil {
-						// For other types (like interface{}), convert to string
-						tfOut[key] = fmt.Sprintf("%v", value)
-					}
+				} else if value != nil {
+					// For other types (like interface{}), convert to string
+					tfOut[key] = fmt.Sprintf("%v", value)
 				}
 			}
 		}
 	}
 
-	// Ensure we always return a non-nil map
 	return tfOut
+}
+
+// FlattenSAMLApp flattens the configuration of an app managed by
+// onelogin_saml_apps, which knows its configuration is a SAML app's and does
+// not have to guess it from the keys.
+//
+// Flatten recognises a SAML configuration only by its signature_algorithm.
+// OneLogin returns that key for a SAML connector's app, but not for every
+// connector this resource is used with: a QuickLink (connector 40802) has url
+// and nothing more, and Flatten returned an empty map for it. InflateSAML sent
+// url, the read after the apply recorded an empty configuration, and every plan
+// proposed url again (#285).
+//
+// A configuration with redirect_uri still goes through Flatten, which renders
+// it as an OIDC app's. That is what this resource has always recorded for one,
+// and the SAML rendering differs (a bool becomes "1" or "0" rather than "true"
+// or "false"), so switching would be a diff for anyone with such a key in state.
+func FlattenSAMLApp(config map[string]interface{}) map[string]interface{} {
+	if _, ok := config["redirect_uri"]; ok {
+		return Flatten(config)
+	}
+	return flattenSAMLValues(config)
+}
+
+// RetainManagedSAML is RetainManaged for onelogin_saml_apps, except that an
+// empty prior state records nothing.
+//
+// RetainManaged reads an empty prior state as an import and records every key.
+// An app created or refreshed with no configuration block has an empty prior
+// state too, so a SAML app without a configuration block never converged:
+// every plan proposed removing the keys the read had just recorded, and the
+// read after the apply recorded them again. onelogin_saml_apps imports through
+// its own importer, which writes the whole configuration to state before the
+// read runs, so an empty prior state here is always one that manages no keys.
+func RetainManagedSAML(prior interface{}, config map[string]interface{}) map[string]interface{} {
+	managed, _ := prior.(map[string]interface{})
+	if len(managed) == 0 {
+		return map[string]interface{}{}
+	}
+	return RetainManaged(managed, FlattenSAMLApp(config))
 }

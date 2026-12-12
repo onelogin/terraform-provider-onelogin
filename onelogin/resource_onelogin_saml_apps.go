@@ -44,7 +44,7 @@ func SAMLApps() *schema.Resource {
 		ReadContext:   samlAppRead,
 		UpdateContext: samlAppUpdate,
 		DeleteContext: samlAppDelete,
-		Importer:      &schema.ResourceImporter{},
+		Importer:      &schema.ResourceImporter{StateContext: samlAppImport},
 		CustomizeDiff: appparametersschema.CustomizeDiff,
 		Schema:        appSchema,
 		SchemaVersion: 1,
@@ -56,6 +56,35 @@ func SAMLApps() *schema.Resource {
 			},
 		},
 	}
+}
+
+// samlAppImport writes the app's whole configuration to state before the read
+// that follows an import. That read keeps only the configuration keys already
+// in state (appconfigurationschema.RetainManagedSAML), so without this an
+// imported app's configuration would be empty.
+func samlAppImport(ctx context.Context, d *schema.ResourceData, m interface{}) ([]*schema.ResourceData, error) {
+	aid, err := strconv.Atoi(d.Id())
+	if err != nil {
+		return nil, fmt.Errorf("SAML app ID must be a number, got %q", d.Id())
+	}
+
+	result, err := m.(*onelogin.OneloginSDK).GetAppByID(aid, nil)
+	if err != nil {
+		return nil, err
+	}
+	if result == nil {
+		return nil, fmt.Errorf("SAML app %d not found", aid)
+	}
+	appMap, ok := result.(map[string]interface{})
+	if !ok {
+		return nil, fmt.Errorf("failed to parse SAML app response")
+	}
+
+	config, _ := appMap["configuration"].(map[string]interface{})
+	if err := d.Set("configuration", appconfigurationschema.FlattenSAMLApp(config)); err != nil {
+		return nil, err
+	}
+	return []*schema.ResourceData{d}, nil
 }
 
 // samlAppsV0 describes state written before a parameter's values and
@@ -170,7 +199,7 @@ func samlAppRead(ctx context.Context, d *schema.ResourceData, m interface{}) dia
 			tflog.Debug(ctx, "Configuration is a map", map[string]interface{}{
 				"config_data": configData,
 			})
-			flattenedConfig := appconfigurationschema.RetainManaged(d.Get("configuration"), appconfigurationschema.Flatten(configData))
+			flattenedConfig := appconfigurationschema.RetainManagedSAML(d.Get("configuration"), configData)
 			tflog.Debug(ctx, "Flattened configuration", map[string]interface{}{
 				"flattened_config": flattenedConfig,
 			})

@@ -117,6 +117,65 @@ func TestAccSAMLApp_configurationWithoutSignatureAlgorithm(t *testing.T) {
 	})
 }
 
+// TestAccSAMLApp_quickLinkConfiguration covers an app whose configuration
+// comes back without signature_algorithm. The apply set url, the read after it
+// recorded an empty configuration, and the framework's plan after each step
+// proposed url again. #285.
+func TestAccSAMLApp_quickLinkConfiguration(t *testing.T) {
+	steps := GetFixtures([]string{
+		"onelogin_saml_app_quicklink_configuration_example.tf",
+		"onelogin_saml_app_quicklink_configuration_updated_example.tf",
+	}, t)
+	name := "onelogin_saml_apps.quicklink"
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:  func() { TestAccPreCheck(t) },
+		Providers: testAccProviders,
+		Steps: []resource.TestStep{
+			{
+				Config: steps[0],
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(name, "configuration.%", "1"),
+					resource.TestMatchResourceAttr(name, "configuration.url", regexp.MustCompile(`\.example\.com/login$`)),
+				),
+			},
+			{
+				Config: steps[1],
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(name, "configuration.%", "1"),
+					resource.TestMatchResourceAttr(name, "configuration.url", regexp.MustCompile(`\.example\.com/login/v2$`)),
+				),
+			},
+			// Import used to record an empty configuration for it too.
+			{
+				ResourceName:      name,
+				ImportState:       true,
+				ImportStateVerify: true,
+			},
+		},
+	})
+}
+
+// TestAccSAMLApp_withoutConfiguration covers an app with no configuration
+// block. The read recorded every key OneLogin returned, so the framework's plan
+// after the apply proposed removing them.
+func TestAccSAMLApp_withoutConfiguration(t *testing.T) {
+	name := "onelogin_saml_apps.no_configuration"
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:  func() { TestAccPreCheck(t) },
+		Providers: testAccProviders,
+		Steps: []resource.TestStep{
+			{
+				Config: GetFixture("onelogin_saml_app_without_configuration_example.tf", t),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(name, "configuration.%", "0"),
+				),
+			},
+		},
+	})
+}
+
 // paramKeyName matches the state address of a parameter's key name. parameters
 // is a TypeSet, so the middle element is the set hash rather than an index.
 //
