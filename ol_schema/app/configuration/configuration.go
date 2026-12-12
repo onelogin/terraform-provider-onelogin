@@ -74,7 +74,6 @@ func handleTimeoutField(s map[string]interface{}, fieldName string) (*int, error
 // Inflate takes a map of interfaces and uses the fields to construct
 // either a ConfigurationOpenId or ConfigurationSAML instance.
 func Inflate(s map[string]interface{}) (interface{}, error) {
-	var err error
 	var configType string
 
 	// Determine if this is OpenID or SAML based on fields
@@ -85,62 +84,76 @@ func Inflate(s map[string]interface{}) (interface{}, error) {
 	}
 
 	if configType == "openid" {
-		customOidc := CustomConfigurationOpenId{}
-
-		// Set OIDC fields
-		customOidc.RedirectURI = getString(s["redirect_uri"])
-		customOidc.LoginURL = getString(s["login_url"])
-
-		// Present-but-empty means "remove every URI", which is a different
-		// request from leaving the attribute out and is why the field is a
-		// pointer. Only an absent key leaves the app's URIs alone.
-		if val, exists := s["post_logout_redirect_uri"]; exists {
-			uris := getString(val)
-			customOidc.PostLogoutRedirectURI = &uris
-		}
-
-		// A pointer for the same reason: only an absent key leaves the app's
-		// setting alone, so a configuration that turns the claim off sends
-		// false rather than being indistinguishable from not mentioning it.
-		//
-		// The configuration block is a map of strings, so this arrives as
-		// "true" or "false". Anything else is rejected rather than ignored:
-		// dropping it would leave the key in the configuration and out of
-		// state, which is a diff every plan reports and no apply can settle.
-		// A typo should say so once, not forever.
-		if val, exists := s["include_amr_claims"]; exists {
-			parsed, parseErr := strconv.ParseBool(getString(val))
-			if parseErr != nil {
-				return nil, fmt.Errorf("include_amr_claims must be true or false, got %q", getString(val))
-			}
-			customOidc.IncludeAmrClaims = &parsed
-		}
-
-		// Handle timeout fields specially - only set them if explicitly provided and non-empty
-		// This prevents overriding existing API values with 0 when fields are not specified
-		if customOidc.RefreshTokenExpirationMinutes, err = handleTimeoutField(s, "refresh_token_expiration_minutes"); err != nil {
-			return nil, err
-		}
-
-		if customOidc.AccessTokenExpirationMinutes, err = handleTimeoutField(s, "access_token_expiration_minutes"); err != nil {
-			return nil, err
-		}
-
-		// Convert string to int for these required fields
-		if customOidc.OidcApplicationType, err = getInt(s["oidc_application_type"]); err != nil {
-			return nil, err
-		}
-		if customOidc.TokenEndpointAuthMethod, err = getInt(s["token_endpoint_auth_method"]); err != nil {
-			return nil, err
-		}
-
-		return customOidc, nil
+		return InflateOIDC(s)
 	} else if configType == "saml" {
 		return InflateSAML(s)
 	}
 
 	// Return an empty map if we can't determine the type
 	return map[string]interface{}{}, nil
+}
+
+// InflateOIDC builds an OIDC app's configuration from the configuration map.
+//
+// Inflate can only recognise an OIDC configuration by its redirect_uri, and
+// builds an empty one for anything else. So an OIDC app whose configuration
+// left redirect_uri out -- only login_url, say -- sent none of it: the apply
+// reported success, the next read did not have the values, and every plan
+// proposed them again. onelogin_oidc_apps knows its configuration is OIDC and
+// asks for this directly; see appschema.ConfigurationKindKey. It is the OIDC
+// counterpart of InflateSAML.
+func InflateOIDC(s map[string]interface{}) (CustomConfigurationOpenId, error) {
+	var err error
+	customOidc := CustomConfigurationOpenId{}
+
+	// Set OIDC fields
+	customOidc.RedirectURI = getString(s["redirect_uri"])
+	customOidc.LoginURL = getString(s["login_url"])
+
+	// Present-but-empty means "remove every URI", which is a different
+	// request from leaving the attribute out and is why the field is a
+	// pointer. Only an absent key leaves the app's URIs alone.
+	if val, exists := s["post_logout_redirect_uri"]; exists {
+		uris := getString(val)
+		customOidc.PostLogoutRedirectURI = &uris
+	}
+
+	// A pointer for the same reason: only an absent key leaves the app's
+	// setting alone, so a configuration that turns the claim off sends
+	// false rather than being indistinguishable from not mentioning it.
+	//
+	// The configuration block is a map of strings, so this arrives as
+	// "true" or "false". Anything else is rejected rather than ignored:
+	// dropping it would leave the key in the configuration and out of
+	// state, which is a diff every plan reports and no apply can settle.
+	// A typo should say so once, not forever.
+	if val, exists := s["include_amr_claims"]; exists {
+		parsed, parseErr := strconv.ParseBool(getString(val))
+		if parseErr != nil {
+			return customOidc, fmt.Errorf("include_amr_claims must be true or false, got %q", getString(val))
+		}
+		customOidc.IncludeAmrClaims = &parsed
+	}
+
+	// Handle timeout fields specially - only set them if explicitly provided and non-empty
+	// This prevents overriding existing API values with 0 when fields are not specified
+	if customOidc.RefreshTokenExpirationMinutes, err = handleTimeoutField(s, "refresh_token_expiration_minutes"); err != nil {
+		return customOidc, err
+	}
+
+	if customOidc.AccessTokenExpirationMinutes, err = handleTimeoutField(s, "access_token_expiration_minutes"); err != nil {
+		return customOidc, err
+	}
+
+	// Convert string to int for these required fields
+	if customOidc.OidcApplicationType, err = getInt(s["oidc_application_type"]); err != nil {
+		return customOidc, err
+	}
+	if customOidc.TokenEndpointAuthMethod, err = getInt(s["token_endpoint_auth_method"]); err != nil {
+		return customOidc, err
+	}
+
+	return customOidc, nil
 }
 
 // InflateSAML builds a SAML app's configuration from the configuration map.

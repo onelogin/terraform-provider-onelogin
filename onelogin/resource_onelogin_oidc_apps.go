@@ -319,6 +319,8 @@ func oidcAppCreateMap(d *schema.ResourceData) map[string]interface{} {
 		"parameters":           d.Get("parameters"),
 		"provisioning":         d.Get("provisioning"),
 		"configuration":        d.Get("configuration"),
+
+		appschema.ConfigurationKindKey: appschema.ConfigurationKindOIDC,
 	}
 	addAppAssignmentForCreate(d, inflateMap, "policy_id")
 	addAppAssignmentForCreate(d, inflateMap, "brand_id")
@@ -343,6 +345,8 @@ func oidcAppUpdateMap(d *schema.ResourceData) map[string]interface{} {
 		"parameters":           d.Get("parameters"),
 		"provisioning":         d.Get("provisioning"),
 		"configuration":        d.Get("configuration"),
+
+		appschema.ConfigurationKindKey: appschema.ConfigurationKindOIDC,
 	}
 	addAppAssignmentForUpdate(d, inflateMap, "policy_id")
 	addAppAssignmentForUpdate(d, inflateMap, "brand_id")
