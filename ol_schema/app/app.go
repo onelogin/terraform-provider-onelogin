@@ -201,13 +201,15 @@ func assignmentID(s map[string]interface{}, key string) (id int, present bool, e
 	return id, true, nil
 }
 
-// ConfigurationKindKey, set to ConfigurationKindSAML in the map handed to
-// Inflate, says the configuration is a SAML app's. Without it the kind is
-// guessed from the keys, and a SAML configuration without signature_algorithm
-// is not recognised and not sent.
+// ConfigurationKindKey, set to ConfigurationKindSAML or ConfigurationKindOIDC
+// in the map handed to Inflate, says whose configuration it is. Without it the
+// kind is guessed from the keys, and a SAML configuration without
+// signature_algorithm, or an OIDC one without redirect_uri, is not recognised
+// and not sent.
 const (
 	ConfigurationKindKey  = "configuration_kind"
 	ConfigurationKindSAML = "saml"
+	ConfigurationKindOIDC = "oidc"
 )
 
 // Inflate takes a map of interfaces and constructs a OneLogin App.
@@ -347,9 +349,12 @@ func Inflate(s map[string]interface{}) (models.App, error) {
 		configuration := s["configuration"].(map[string]interface{})
 
 		var conf interface{}
-		if s[ConfigurationKindKey] == ConfigurationKindSAML {
+		switch s[ConfigurationKindKey] {
+		case ConfigurationKindSAML:
 			conf, err = appconfigurationschema.InflateSAML(configuration)
-		} else {
+		case ConfigurationKindOIDC:
+			conf, err = appconfigurationschema.InflateOIDC(configuration)
+		default:
 			conf, err = appconfigurationschema.Inflate(configuration)
 		}
 		if err != nil {

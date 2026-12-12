@@ -1,6 +1,7 @@
 package appschema
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
@@ -287,10 +288,57 @@ func TestInflateSAMLConfigurationKind(t *testing.T) {
 	})
 
 	// Callers that do not say what their configuration is still get the old
-	// guess, so the OIDC resource is unaffected.
+	// guess.
 	t.Run("without the kind the configuration is still guessed", func(t *testing.T) {
 		app, err := Inflate(base())
 		assert.NoError(t, err)
 		assert.Equal(t, map[string]interface{}{}, app.Configuration)
+	})
+}
+
+func TestInflateOIDCConfigurationKind(t *testing.T) {
+	base := func(configuration map[string]interface{}) map[string]interface{} {
+		return map[string]interface{}{
+			"name":               "test app",
+			"connector_id":       108419,
+			"configuration":      configuration,
+			ConfigurationKindKey: ConfigurationKindOIDC,
+		}
+	}
+	configurationJSON := func(t *testing.T, app models.App) string {
+		t.Helper()
+		b, err := json.Marshal(app.Configuration)
+		assert.NoError(t, err)
+		return string(b)
+	}
+
+	// The bug: without redirect_uri the configuration was not recognised as
+	// OIDC, and nothing in it was sent.
+	t.Run("an OIDC configuration without redirect_uri is sent", func(t *testing.T) {
+		app, err := Inflate(base(map[string]interface{}{"login_url": "https://example.com/start"}))
+		assert.NoError(t, err)
+		assert.JSONEq(t, `{"login_url":"https://example.com/start"}`, configurationJSON(t, app))
+	})
+
+	t.Run("an OIDC configuration with redirect_uri is sent as before", func(t *testing.T) {
+		app, err := Inflate(base(map[string]interface{}{
+			"redirect_uri":       "https://example.com/callback",
+			"login_url":          "https://example.com/start",
+			"include_amr_claims": "true",
+		}))
+		assert.NoError(t, err)
+		assert.JSONEq(t, `{"redirect_uri":"https://example.com/callback","login_url":"https://example.com/start","include_amr_claims":true}`, configurationJSON(t, app))
+	})
+
+	// No configuration block: nothing is sent, as before.
+	t.Run("an empty OIDC configuration sends nothing", func(t *testing.T) {
+		app, err := Inflate(base(map[string]interface{}{}))
+		assert.NoError(t, err)
+		assert.JSONEq(t, `{}`, configurationJSON(t, app))
+	})
+
+	t.Run("an include_amr_claims that is not a bool is an error", func(t *testing.T) {
+		_, err := Inflate(base(map[string]interface{}{"include_amr_claims": "yes"}))
+		assert.Error(t, err)
 	})
 }
