@@ -289,6 +289,10 @@ The following arguments are supported:
 
 A OIDC App can be imported via the OneLogin App ID.
 
+The import records the app's `configuration` settings. If your configuration names fewer,
+the first plan after the import proposes removing the others. Applying it does not change
+them in OneLogin; it stops tracking them, and later plans are clean.
+
 ```
 $ terraform import onelogin_oidc_apps.my_oidc_app <app id>
 ```

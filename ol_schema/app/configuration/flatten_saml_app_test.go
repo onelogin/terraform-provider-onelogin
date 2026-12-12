@@ -60,14 +60,14 @@ func TestFlattenSAMLApp(t *testing.T) {
 	})
 }
 
-// TestRetainManagedSAML covers what onelogin_saml_apps records after a read.
-func TestRetainManagedSAML(t *testing.T) {
+// TestRetainManagedSAMLApp covers what onelogin_saml_apps records after a read.
+func TestRetainManagedSAMLApp(t *testing.T) {
 	t.Run("records a managed key when signature_algorithm is absent", func(t *testing.T) {
 		prior := map[string]interface{}{"url": "https://example.com/login"}
 
 		assert.Equal(t, map[string]interface{}{
 			"url": "https://example.com/login",
-		}, RetainManagedSAML(prior, quickLinkConfiguration))
+		}, RetainManaged(prior, FlattenSAMLApp(quickLinkConfiguration)))
 	})
 
 	t.Run("records drift in a managed key when signature_algorithm is absent", func(t *testing.T) {
@@ -75,7 +75,7 @@ func TestRetainManagedSAML(t *testing.T) {
 
 		assert.Equal(t, map[string]interface{}{
 			"url": "https://example.com/login",
-		}, RetainManagedSAML(prior, quickLinkConfiguration))
+		}, RetainManaged(prior, FlattenSAMLApp(quickLinkConfiguration)))
 	})
 
 	t.Run("records only the managed keys of a SAML connector's app", func(t *testing.T) {
@@ -88,7 +88,7 @@ func TestRetainManagedSAML(t *testing.T) {
 
 		assert.Equal(t, map[string]interface{}{
 			"audience": "https://example.com/metadata",
-		}, RetainManagedSAML(prior, fromAPI))
+		}, RetainManaged(prior, FlattenSAMLApp(fromAPI)))
 	})
 
 	// No configuration block. Recording what the API returns here was a
@@ -100,8 +100,8 @@ func TestRetainManagedSAML(t *testing.T) {
 			"signature_algorithm": "SHA-256",
 			"certificate_id":      float64(123),
 		}
-		assert.Equal(t, map[string]interface{}{}, RetainManagedSAML(map[string]interface{}{}, fromAPI))
-		assert.Equal(t, map[string]interface{}{}, RetainManagedSAML(nil, fromAPI))
-		assert.Equal(t, map[string]interface{}{}, RetainManagedSAML(nil, quickLinkConfiguration))
+		assert.Equal(t, map[string]interface{}{}, RetainManaged(map[string]interface{}{}, FlattenSAMLApp(fromAPI)))
+		assert.Equal(t, map[string]interface{}{}, RetainManaged(nil, FlattenSAMLApp(fromAPI)))
+		assert.Equal(t, map[string]interface{}{}, RetainManaged(nil, FlattenSAMLApp(quickLinkConfiguration)))
 	})
 }

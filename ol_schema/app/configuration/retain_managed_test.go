@@ -55,14 +55,16 @@ func TestRetainManaged(t *testing.T) {
 		}
 	})
 
-	t.Run("writes everything on import", func(t *testing.T) {
-		// An empty prior state is an import: there is no configuration to
-		// respect yet, so the whole object is recorded.
+	t.Run("records nothing from an empty prior state", func(t *testing.T) {
+		// No configuration block. Recording the API's defaults here was a
+		// removal every plan proposed and every apply's read put back. Import
+		// writes the whole configuration before the read, so it never
+		// arrives here empty.
 		for _, prior := range []interface{}{map[string]interface{}{}, nil, "not a map"} {
 			out := RetainManaged(prior, fromAPI)
 
-			if len(out) != len(fromAPI) {
-				t.Fatalf("expected the whole configuration for prior %#v, got %v", prior, out)
+			if len(out) != 0 {
+				t.Fatalf("expected nothing for prior %#v, got %v", prior, out)
 			}
 		}
 	})
