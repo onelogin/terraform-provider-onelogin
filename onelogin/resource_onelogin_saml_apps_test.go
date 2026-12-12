@@ -161,16 +161,33 @@ func TestAccSAMLApp_quickLinkConfiguration(t *testing.T) {
 // after the apply proposed removing them.
 func TestAccSAMLApp_withoutConfiguration(t *testing.T) {
 	name := "onelogin_saml_apps.no_configuration"
+	config := GetFixture("onelogin_saml_app_without_configuration_example.tf", t)
 
 	resource.Test(t, resource.TestCase{
 		PreCheck:  func() { TestAccPreCheck(t) },
 		Providers: testAccProviders,
 		Steps: []resource.TestStep{
 			{
-				Config: GetFixture("onelogin_saml_app_without_configuration_example.tf", t),
+				Config: config,
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(name, "configuration.%", "0"),
 				),
+			},
+			// Import records every key, which this configuration does not have.
+			{
+				ResourceName:            name,
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"configuration"},
+				ImportStateCheck: func(states []*terraform.InstanceState) error {
+					if len(states) != 1 {
+						return fmt.Errorf("imported %d resources, want 1", len(states))
+					}
+					if got := states[0].Attributes["configuration.signature_algorithm"]; got != "SHA-1" {
+						return fmt.Errorf("imported configuration.signature_algorithm = %q, want %q", got, "SHA-1")
+					}
+					return nil
+				},
 			},
 		},
 	})

@@ -218,7 +218,7 @@ The following arguments are supported:
   the connector does not have fails the apply with a `400`. Settings left out are left
   alone, and changes to them in OneLogin are not reported as drift.
 
-  `terraform import` records every setting the app has. If your configuration names fewer,
+  `terraform import` records the app's settings. If your configuration names fewer,
   the first plan after the import proposes removing the others. Applying it does not
   change them in OneLogin; it stops tracking them, and later plans are clean.
 

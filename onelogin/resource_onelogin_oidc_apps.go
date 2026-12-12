@@ -43,7 +43,7 @@ func OIDCApps() *schema.Resource {
 		ReadContext:   oidcAppRead,
 		UpdateContext: oidcAppUpdate,
 		DeleteContext: oidcAppDelete,
-		Importer:      &schema.ResourceImporter{},
+		Importer:      &schema.ResourceImporter{StateContext: appConfigurationImporter("OIDC app", appconfigurationschema.Flatten)},
 		CustomizeDiff: appparametersschema.CustomizeDiff,
 		Schema:        appSchema,
 		SchemaVersion: 1,

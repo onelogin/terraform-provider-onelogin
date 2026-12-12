@@ -196,13 +196,19 @@ func InflateSAML(s map[string]interface{}) (map[string]interface{}, error) {
 // configuration, on update it is the new one, and on refresh it is whatever the
 // last apply wrote. A key outside it is not managed by this resource, so its
 // value is not recorded and drift in it is not drift in anything the
-// configuration declares. An empty prior state is an import, where there is no
-// configuration to respect yet and the whole object is written.
-// onelogin_saml_apps imports differently; see RetainManagedSAML.
+// configuration declares.
+//
+// An empty prior state records nothing. It used to be read as an import and
+// record everything, but an app with no configuration block has an empty prior
+// state too, on create and on every refresh, so such an app never converged:
+// every plan proposed removing the keys the read had just recorded, and the
+// read after each apply recorded them again. Import now writes the whole
+// configuration to state before the read runs (see the onelogin_saml_apps and
+// onelogin_oidc_apps importers), so it does not depend on this.
 func RetainManaged(prior interface{}, flattened map[string]interface{}) map[string]interface{} {
-	managed, ok := prior.(map[string]interface{})
-	if !ok || len(managed) == 0 {
-		return flattened
+	managed, _ := prior.(map[string]interface{})
+	if len(managed) == 0 {
+		return map[string]interface{}{}
 	}
 
 	out := make(map[string]interface{}, len(managed))
@@ -411,22 +417,4 @@ func FlattenSAMLApp(config map[string]interface{}) map[string]interface{} {
 		return Flatten(config)
 	}
 	return flattenSAMLValues(config)
-}
-
-// RetainManagedSAML is RetainManaged for onelogin_saml_apps, except that an
-// empty prior state records nothing.
-//
-// RetainManaged reads an empty prior state as an import and records every key.
-// An app created or refreshed with no configuration block has an empty prior
-// state too, so a SAML app without a configuration block never converged:
-// every plan proposed removing the keys the read had just recorded, and the
-// read after the apply recorded them again. onelogin_saml_apps imports through
-// its own importer, which writes the whole configuration to state before the
-// read runs, so an empty prior state here is always one that manages no keys.
-func RetainManagedSAML(prior interface{}, config map[string]interface{}) map[string]interface{} {
-	managed, _ := prior.(map[string]interface{})
-	if len(managed) == 0 {
-		return map[string]interface{}{}
-	}
-	return RetainManaged(managed, FlattenSAMLApp(config))
 }
